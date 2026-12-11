@@ -38,6 +38,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import session from "../app/Session";
 import subscriptionManager from "../app/SubscriptionManager";
 import routes from "./routes";
+import { useVersionTap } from "../app/appUpdate";
 import db from "../app/db";
 import { topicDisplayName } from "../app/utils";
 import { fadeNavigate } from "../app/transition";
@@ -55,6 +56,7 @@ import { look } from "./theme";
  * version, theme toggle and the menu on the right; topic tabs underneath. Replaces the sidebar.
  */
 const ActionBar = (props) => {
+  const [versionLabel, onVersionTap] = useVersionTap();
   const navigate = useNavigate();
   const location = useLocation();
   return (
@@ -81,9 +83,22 @@ const ActionBar = (props) => {
         <Box sx={{ flexGrow: 1 }} />
         <Typography
           variant="caption"
-          sx={{ display: { xs: "none", sm: "inline" }, color: "text.secondary", fontVariantNumeric: "tabular-nums", mr: 1 }}
+          component="button"
+          type="button"
+          title="Check for a new version"
+          onClick={onVersionTap}
+          sx={{
+            display: { xs: "none", sm: "inline" },
+            color: "text.secondary",
+            fontVariantNumeric: "tabular-nums",
+            mr: 1,
+            background: "none",
+            border: 0,
+            cursor: "pointer",
+            p: 0,
+          }}
         >
-          v{__APP_VERSION__}
+          {versionLabel}
         </Typography>
         <ThemeToggle />
         <ProfileIcon />

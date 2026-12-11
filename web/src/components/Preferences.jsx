@@ -52,6 +52,7 @@ import { subscribeTopic } from "./SubscribeDialog";
 import notifier from "../app/Notifier";
 import { useIsLaunchedPWA, useNotificationPermissionListener } from "./hooks";
 import { usePrefCache } from "./PrefCache";
+import { useVersionTap } from "../app/appUpdate";
 
 const maybeUpdateAccountSettings = async (payload) => {
   if (!session.exists()) {
@@ -67,19 +68,29 @@ const maybeUpdateAccountSettings = async (payload) => {
   }
 };
 
-const Preferences = () => (
-  <Container maxWidth="md" sx={{ marginTop: 3, marginBottom: 3 }}>
-    <Stack spacing={3}>
-      <Notifications />
-      <Reservations />
-      <Users />
-      <Appearance />
-      <Typography variant="caption" align="center" sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
-        ntfy v{__APP_VERSION__}
-      </Typography>
-    </Stack>
-  </Container>
-);
+const Preferences = () => {
+  const [versionLabel, onVersionTap] = useVersionTap();
+  return (
+    <Container maxWidth="md" sx={{ marginTop: 3, marginBottom: 3 }}>
+      <Stack spacing={3}>
+        <Notifications />
+        <Reservations />
+        <Users />
+        <Appearance />
+        <Typography
+          variant="caption"
+          component="button"
+          type="button"
+          title="Check for a new version"
+          onClick={onVersionTap}
+          sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums", background: "none", border: 0, cursor: "pointer" }}
+        >
+          ntfy {versionLabel}
+        </Typography>
+      </Stack>
+    </Container>
+  );
+};
 
 const Notifications = () => {
   const { t } = useTranslation();
