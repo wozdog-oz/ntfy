@@ -266,6 +266,11 @@ export class SubscriptionManager {
     await this.db.notifications.where({ subscriptionId, sequenceId }).modify({ new: 0 });
   }
 
+  /** Custom fork: per-topic colour and Lucide icon name; null resets to the default */
+  async setTopicStyle(subscriptionId, { color, icon }) {
+    await this.db.subscriptions.update(subscriptionId, { color: color ?? null, icon: icon ?? null });
+  }
+
   async markNotificationsRead(subscriptionId) {
     await this.db.notifications.where({ subscriptionId, new: 1 }).modify({ new: 0 });
   }

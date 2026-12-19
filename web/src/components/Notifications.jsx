@@ -50,7 +50,7 @@ import {
 } from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
-import { topicColor } from "../app/topicColors";
+import { topicStyle } from "../app/topicStyle";
 import { appFromTags, isAppTag } from "../app/appIcons";
 import { LightboxBackdrop, VerticallyCenteredContainer } from "./styles";
 import subscriptionManager from "../app/SubscriptionManager";
@@ -102,7 +102,7 @@ const AllSubscriptionsList = (props) => {
   if (subscriptions.length === 0 || notifications.length === 0) {
     return null;
   }
-  const topics = Object.fromEntries(subscriptions.map((s) => [s.id, { name: topicDisplayName(s), color: topicColor(s) }]));
+  const topics = Object.fromEntries(subscriptions.map((s) => [s.id, { name: topicDisplayName(s), style: topicStyle(s) }]));
   return <NotificationList key="all" notifications={notifications} topics={topics} />;
 };
 
@@ -389,7 +389,7 @@ const NotificationItem = (props) => {
                   />
                 )}
                 {props.topic && (
-                  // Neutral tag; the topic colour is only a small dot (homelab-look: colour as accent)
+                  // Neutral tag; the topic's icon in its colour is the accent (homelab-look: colour as accent)
                   <Box
                     component="span"
                     sx={{
@@ -406,12 +406,7 @@ const NotificationItem = (props) => {
                       marginRight: 0.5,
                     }}
                   >
-                    {props.topic.color && (
-                      <Box
-                        component="span"
-                        sx={{ width: 7, height: 7, borderRadius: "50%", backgroundColor: props.topic.color.background }}
-                      />
-                    )}
+                    {props.topic.style && <props.topic.style.Icon size={13} strokeWidth={2.5} color={props.topic.style.color} />}
                     {props.topic.name}
                   </Box>
                 )}

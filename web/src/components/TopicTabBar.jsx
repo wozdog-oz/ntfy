@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import routes from "./routes";
 import { topicDisplayName } from "../app/utils";
-import { topicColor } from "../app/topicColors";
+import { topicStyle } from "../app/topicStyle";
 import { look } from "./theme";
 
 const ALL_TAB = "all";
@@ -50,60 +50,53 @@ const TopicTabBar = (props) => {
         sx={{
           minHeight: look.tabsHeight,
           "& .MuiTabs-indicator": { display: "none" },
-          "& .MuiTabs-flexContainer": { gap: 0.5, alignItems: "center", height: look.tabsHeight },
+          // Fade at the right edge hints that the row scrolls when there are many topics
+          "& .MuiTabs-scroller": { maskImage: "linear-gradient(90deg, #000 calc(100% - 20px), transparent)" },
+          "& .MuiTabs-flexContainer": { gap: 0.25, pr: 2, alignItems: "center", height: look.tabsHeight },
         }}
       >
         <TopicTab value={ALL_TAB} label={t("notifications_topic_tabs_all")} newCount={totalNew} />
-        {subscriptions.map((subscription) => (
-          <TopicTab
-            key={subscription.id}
-            value={subscription.id}
-            label={topicDisplayName(subscription)}
-            newCount={subscription.new}
-            dotColor={topicColor(subscription)?.background}
-          />
-        ))}
+        {subscriptions.map((subscription) => {
+          const style = topicStyle(subscription);
+          const name = topicDisplayName(subscription);
+          const isSelected = value === subscription.id;
+          return (
+            <TopicTab
+              key={subscription.id}
+              value={subscription.id}
+              label={isSelected ? name : null}
+              aria-label={`${name}, ${subscription.new}`}
+              title={name}
+              newCount={subscription.new}
+              Icon={style.Icon}
+              iconColor={style.color}
+            />
+          );
+        })}
       </Tabs>
     </Box>
   );
 };
 
-// Selected: light grey fill and primary text (Finance Tracker's active tab). Topic colour is a small dot.
-const TopicTab = ({ label, newCount, dotColor, ...props }) => (
+// Selected: light grey fill and primary text (Finance Tracker's active tab). Topic tabs show the
+// topic's icon in its colour and always a count (grey at 0); only the selected tab shows its name,
+// so ~7 topics fit on a phone (the row still scrolls if there are more).
+const TopicTab = ({ label, newCount, Icon, iconColor, ...props }) => (
   <Tab
     {...props}
     disableRipple
     label={
       <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
-        {dotColor && <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: dotColor, flexShrink: 0 }} />}
+        {Icon && <Icon size={17} color={iconColor} strokeWidth={2.25} style={{ flexShrink: 0 }} />}
         {label}
-        {newCount > 0 && (
-          <Box
-            component="span"
-            sx={{
-              minWidth: 18,
-              height: 18,
-              px: 0.5,
-              borderRadius: `${look.radiusSelector}px`,
-              backgroundColor: "primary.main",
-              color: "primary.contrastText",
-              fontSize: 11,
-              fontWeight: 700,
-              lineHeight: "18px",
-              textAlign: "center",
-              fontVariantNumeric: "tabular-nums",
-            }}
-          >
-            {newCount > 99 ? "99+" : newCount}
-          </Box>
-        )}
+        <UnreadCount count={newCount} />
       </Box>
     }
     sx={{
       minHeight: 32,
       height: 32,
       minWidth: 0,
-      px: 1.25,
+      px: 1,
       py: 0,
       borderRadius: `${look.radiusField}px`,
       textTransform: "none",
@@ -117,6 +110,28 @@ const TopicTab = ({ label, newCount, dotColor, ...props }) => (
       },
     }}
   />
+);
+
+export const UnreadCount = ({ count }) => (
+  <Box
+    component="span"
+    sx={{
+      minWidth: 18,
+      height: 18,
+      px: 0.5,
+      borderRadius: `${look.radiusSelector}px`,
+      backgroundColor: count > 0 ? "primary.main" : (theme) => alpha(theme.palette.text.primary, 0.07),
+      color: count > 0 ? "primary.contrastText" : "text.disabled",
+      fontSize: 11,
+      fontWeight: 700,
+      lineHeight: "18px",
+      textAlign: "center",
+      fontVariantNumeric: "tabular-nums",
+      flexShrink: 0,
+    }}
+  >
+    {count > 99 ? "99+" : count}
+  </Box>
 );
 
 export default TopicTabBar;

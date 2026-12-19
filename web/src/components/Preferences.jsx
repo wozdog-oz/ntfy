@@ -53,6 +53,7 @@ import notifier from "../app/Notifier";
 import { useIsLaunchedPWA, useNotificationPermissionListener } from "./hooks";
 import { usePrefCache } from "./PrefCache";
 import { useVersionTap } from "../app/appUpdate";
+import TopicSettings from "./TopicSettings";
 
 const maybeUpdateAccountSettings = async (payload) => {
   if (!session.exists()) {
@@ -70,9 +71,11 @@ const maybeUpdateAccountSettings = async (payload) => {
 
 const Preferences = () => {
   const [versionLabel, onVersionTap] = useVersionTap();
+  const { subscriptions } = useOutletContext();
   return (
     <Container maxWidth="md" sx={{ marginTop: 3, marginBottom: 3 }}>
       <Stack spacing={3}>
+        <TopicSettings subscriptions={subscriptions} />
         <Notifications />
         <Reservations />
         <Users />
