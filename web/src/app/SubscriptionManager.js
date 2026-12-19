@@ -13,7 +13,10 @@ export class SubscriptionManager {
 
   /** All subscriptions, including "new count"; this is a JOIN, see https://dexie.org/docs/API-Reference#joining */
   async all() {
-    const subscriptions = await this.db.subscriptions.toArray();
+    // Custom fork: user-set tab order (`order`, see setTopicOrder); topics without one go last
+    const subscriptions = (await this.db.subscriptions.toArray()).sort(
+      (a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER),
+    );
     return Promise.all(
       subscriptions.map(async (s) => ({
         ...s,
@@ -269,6 +272,13 @@ export class SubscriptionManager {
   /** Custom fork: per-topic colour and Lucide icon name; null resets to the default */
   async setTopicStyle(subscriptionId, { color, icon }) {
     await this.db.subscriptions.update(subscriptionId, { color: color ?? null, icon: icon ?? null });
+  }
+
+  /** Custom fork: save the topic tab order, given subscription ids in the new order */
+  async setTopicOrder(subscriptionIds) {
+    await this.db.transaction("rw", this.db.subscriptions, () =>
+      Promise.all(subscriptionIds.map((id, order) => this.db.subscriptions.update(id, { order }))),
+    );
   }
 
   async markNotificationsRead(subscriptionId) {

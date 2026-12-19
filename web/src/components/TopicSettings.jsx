@@ -1,8 +1,8 @@
 import * as React from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Button, ButtonBase, Card, Drawer, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, GripVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { topicDisplayName } from "../app/utils";
 import { TOPIC_COLORS, TOPIC_ICONS, topicStyle } from "../app/topicStyle";
@@ -11,10 +11,12 @@ import { UnreadCount } from "./TopicTabBar";
 import { look } from "./theme";
 
 // Custom fork: Settings card listing every subscribed topic with its colour, icon and unread
-// count. Tapping a row opens a bottom sheet to pick the colour and icon shown in the header tabs.
+// count. Drag a row by its grip to reorder the header tabs; tap a row to open a bottom sheet to
+// pick the colour and icon shown in the tabs.
 const TopicSettings = ({ subscriptions }) => {
   const { t } = useTranslation();
   const [editId, setEditId] = useState(null);
+  const drag = useDragReorder(subscriptions ?? []);
   if (!subscriptions || subscriptions.length === 0) {
     return null;
   }
@@ -25,32 +27,118 @@ const TopicSettings = ({ subscriptions }) => {
       <Typography variant="body2" sx={{ color: "text.secondary", mb: 1 }}>
         {t("prefs_topics_description")}
       </Typography>
-      {subscriptions.map((subscription) => (
-        <ButtonBase
-          key={subscription.id}
-          onClick={() => setEditId(subscription.id)}
-          sx={{
-            display: "flex",
-            width: "100%",
-            alignItems: "center",
-            gap: 1.5,
-            py: 1.25,
-            textAlign: "left",
-            borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
-            "&:last-of-type": { borderBottom: 0 },
-          }}
-        >
-          <TopicIconBox subscription={subscription} />
-          <Typography sx={{ flexGrow: 1, fontWeight: 600, minWidth: 0 }} noWrap>
-            {topicDisplayName(subscription)}
-          </Typography>
-          <UnreadCount count={subscription.new} />
-          <ChevronRight size={18} style={{ opacity: 0.4, flexShrink: 0 }} />
-        </ButtonBase>
-      ))}
+      <Box ref={drag.listRef}>
+        {drag.items.map((subscription, index) => {
+          const dragging = drag.dragId === subscription.id;
+          return (
+            <Box
+              key={subscription.id}
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                position: "relative",
+                zIndex: dragging ? 2 : 0,
+                transform: dragging ? `translateY(${drag.offset}px)` : "none",
+                backgroundColor: "background.paper",
+                boxShadow: dragging ? "0 4px 16px rgba(0,0,0,0.18)" : "none",
+                borderRadius: dragging ? `${look.radiusField}px` : 0,
+                borderBottom: (theme) => (index < drag.items.length - 1 && !dragging ? `1px solid ${theme.palette.divider}` : "none"),
+              }}
+            >
+              <Box
+                component="span"
+                role="button"
+                aria-label={t("prefs_topics_reorder", { topic: topicDisplayName(subscription) })}
+                onPointerDown={(ev) => drag.onPointerDown(ev, subscription.id)}
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  alignSelf: "stretch",
+                  pr: 1,
+                  pl: 0.25,
+                  color: "text.disabled",
+                  cursor: dragging ? "grabbing" : "grab",
+                  touchAction: "none",
+                }}
+              >
+                <GripVertical size={18} />
+              </Box>
+              <ButtonBase
+                onClick={() => setEditId(subscription.id)}
+                sx={{ display: "flex", flexGrow: 1, minWidth: 0, alignItems: "center", gap: 1.5, py: 1.25, textAlign: "left" }}
+              >
+                <TopicIconBox subscription={subscription} />
+                <Typography sx={{ flexGrow: 1, fontWeight: 600, minWidth: 0 }} noWrap>
+                  {topicDisplayName(subscription)}
+                </Typography>
+                <UnreadCount count={subscription.new} />
+                <ChevronRight size={18} style={{ opacity: 0.4, flexShrink: 0 }} />
+              </ButtonBase>
+            </Box>
+          );
+        })}
+      </Box>
       <TopicStyleSheet subscription={editing} onClose={() => setEditId(null)} />
     </Card>
   );
+};
+
+// Pointer-based drag to reorder (works with touch, no extra library). While dragging, the list is
+// reordered live and the dragged row follows the finger; on release the order is saved.
+const useDragReorder = (subscriptions) => {
+  const listRef = useRef(null);
+  const state = useRef(null);
+  const [dragId, setDragId] = useState(null);
+  const [offset, setOffset] = useState(0);
+  const [order, setOrder] = useState(null);
+
+  const items = order ? order.map((id) => subscriptions.find((s) => s.id === id)).filter(Boolean) : subscriptions;
+
+  const onPointerDown = (ev, id) => {
+    ev.preventDefault();
+    const ids = subscriptions.map((s) => s.id);
+    const startIndex = ids.indexOf(id);
+    const rows = listRef.current?.children;
+    const rowHeight = rows?.[startIndex]?.getBoundingClientRect().height || 52;
+    state.current = { id, ids, startIndex, index: startIndex, startY: ev.clientY, rowHeight };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    setDragId(id);
+    setOrder(ids);
+    setOffset(0);
+
+    const onMove = (e) => {
+      const s = state.current;
+      const dy = e.clientY - s.startY;
+      const index = Math.max(0, Math.min(s.ids.length - 1, s.startIndex + Math.round(dy / s.rowHeight)));
+      if (index !== s.index) {
+        const next = s.ids.filter((x) => x !== s.id);
+        next.splice(index, 0, s.id);
+        s.index = index;
+        setOrder(next);
+      }
+      setOffset(dy - (index - s.startIndex) * s.rowHeight);
+    };
+    const onUp = async () => {
+      const s = state.current;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      const next = s.ids.filter((x) => x !== s.id);
+      next.splice(s.index, 0, s.id);
+      state.current = null;
+      setDragId(null);
+      setOffset(0);
+      if (s.index !== s.startIndex) {
+        await subscriptionManager.setTopicOrder(next);
+      }
+      setOrder(null);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
+  return { listRef, items, dragId, offset, onPointerDown };
 };
 
 const TopicIconBox = ({ subscription, size = 28 }) => {
