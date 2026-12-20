@@ -32,6 +32,18 @@ import { iconNames } from "lucide-react/dynamic";
 export const ALL_ICON_NAMES = iconNames;
 const iconNameSet = new Set(iconNames);
 
+// "none" = no background: the icon sits on a plain outlined tile in the text colour
+export const NO_COLOR = "none";
+
+/** sx for a topic's icon tile: filled with the colour, or outlined for NO_COLOR */
+export const badgeColorSx = (color) =>
+  color === NO_COLOR
+    ? { backgroundColor: "transparent", color: "text.primary", boxShadow: (theme) => `inset 0 0 0 1.5px ${theme.palette.divider}` }
+    : { backgroundColor: color, color: "#fff" };
+
+/** Colour for a small inline icon (card topic pill): the topic colour, or the text colour */
+export const inlineIconColor = (color) => (color === NO_COLOR ? "currentColor" : color);
+
 export const TOPIC_COLORS = ["#c1121f", "#d97351", "#d4a017", "#2f8f6b", "#0e8a9a", "#46668e", "#554d5e", "#7a5cc7", "#c2408a", "#4b5563"];
 
 export const TOPIC_ICONS = {

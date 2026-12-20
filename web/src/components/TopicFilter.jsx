@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import routes from "./routes";
 import { topicDisplayName } from "../app/utils";
-import { topicStyle } from "../app/topicStyle";
+import { badgeColorSx, topicStyle } from "../app/topicStyle";
 import TopicIcon from "./TopicIcon";
 import UnreadCount from "./UnreadCount";
 
@@ -23,7 +23,7 @@ export const TopicBadge = ({ subscription, size = 24 }) => {
   }
   const { color, iconName } = topicStyle(subscription);
   return (
-    <Box sx={{ ...badgeSx(size), backgroundColor: color, color: "#fff" }}>
+    <Box sx={{ ...badgeSx(size), ...badgeColorSx(color) }}>
       <TopicIcon name={iconName} size={Math.round(size * 0.6)} />
     </Box>
   );
@@ -44,6 +44,7 @@ const TopicFilter = ({ subscriptions, selected }) => {
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState(null);
   const totalNew = subscriptions.reduce((sum, s) => sum + s.new, 0);
+  const totalAll = subscriptions.reduce((sum, s) => sum + (s.total ?? 0), 0);
   const go = (subscription) => {
     setAnchorEl(null);
     navigate(subscription ? routes.forSubscription(subscription) : routes.app);
@@ -74,7 +75,7 @@ const TopicFilter = ({ subscriptions, selected }) => {
           {selected ? topicDisplayName(selected) : t("notifications_topic_tabs_all")}
         </Box>
         {/* A topic's own count is always 0 while it's open (opening marks it read), so only All shows one */}
-        {!selected && <UnreadCount count={totalNew} onHeader />}
+        {!selected && <UnreadCount count={totalNew} total={totalAll} />}
         <ChevronDown size={16} style={{ flexShrink: 0, opacity: 0.6 }} />
       </ButtonBase>
       <Menu
@@ -102,13 +103,20 @@ const TopicFilter = ({ subscriptions, selected }) => {
           list: { sx: { py: 0 } },
         }}
       >
-        <FilterItem label={t("notifications_topic_tabs_all_topics")} count={totalNew} selected={!selected} onClick={() => go(null)} />
+        <FilterItem
+          label={t("notifications_topic_tabs_all_topics")}
+          count={totalNew}
+          total={totalAll}
+          selected={!selected}
+          onClick={() => go(null)}
+        />
         {subscriptions.map((s) => (
           <FilterItem
             key={s.id}
             subscription={s}
             label={topicDisplayName(s)}
             count={s.new}
+            total={s.total}
             selected={selected?.id === s.id}
             onClick={() => go(s)}
           />
@@ -118,7 +126,7 @@ const TopicFilter = ({ subscriptions, selected }) => {
   );
 };
 
-const FilterItem = ({ subscription, label, count, selected, onClick }) => (
+const FilterItem = ({ subscription, label, count, total, selected, onClick }) => (
   <MenuItem
     selected={selected}
     onClick={onClick}
@@ -135,7 +143,7 @@ const FilterItem = ({ subscription, label, count, selected, onClick }) => (
     <Box component="span" sx={{ flexGrow: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
       {label}
     </Box>
-    <UnreadCount count={count} />
+    <UnreadCount count={count} total={total} />
   </MenuItem>
 );
 

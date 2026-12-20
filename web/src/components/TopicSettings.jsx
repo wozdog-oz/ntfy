@@ -2,14 +2,14 @@ import * as React from "react";
 import { useRef, useState } from "react";
 import { Box, Button, ButtonBase, Card, Drawer, InputAdornment, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { ChevronRight, Cloud, CloudOff, GripVertical, Search } from "lucide-react";
+import { Ban, ChevronRight, Cloud, CloudOff, GripVertical, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import accountApi from "../app/AccountApi";
 import session from "../app/Session";
 import routes from "./routes";
 import { useTranslation } from "react-i18next";
 import { topicDisplayName } from "../app/utils";
-import { ALL_ICON_NAMES, TOPIC_COLORS, TOPIC_ICONS, topicStyle } from "../app/topicStyle";
+import { ALL_ICON_NAMES, NO_COLOR, TOPIC_COLORS, TOPIC_ICONS, badgeColorSx, topicStyle } from "../app/topicStyle";
 import TopicIcon from "./TopicIcon";
 import subscriptionManager from "../app/SubscriptionManager";
 import UnreadCount from "./UnreadCount";
@@ -77,7 +77,7 @@ const TopicSettings = ({ subscriptions }) => {
                 <Typography sx={{ flexGrow: 1, fontWeight: 600, minWidth: 0 }} noWrap>
                   {topicDisplayName(subscription)}
                 </Typography>
-                <UnreadCount count={subscription.new} />
+                <UnreadCount count={subscription.new} total={subscription.total} />
                 <ChevronRight size={18} style={{ opacity: 0.4, flexShrink: 0 }} />
               </ButtonBase>
             </Box>
@@ -188,8 +188,7 @@ const TopicIconBox = ({ subscription, size = 28 }) => {
         width: size,
         height: size,
         borderRadius: `${look.radiusBox - 2}px`,
-        backgroundColor: color,
-        color: "#fff",
+        ...badgeColorSx(color),
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -251,8 +250,9 @@ const IconPicker = ({ selected, color, onSelect }) => {
               sx={{
                 height: 40,
                 borderRadius: `${look.radiusField + 2}px`,
-                backgroundColor: (theme) => (isSelected ? color : alpha(theme.palette.text.primary, 0.06)),
-                color: isSelected ? "#fff" : "text.secondary",
+                ...(isSelected
+                  ? badgeColorSx(color)
+                  : { backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.06), color: "text.secondary" }),
               }}
             >
               <TopicIcon name={name} size={19} />
@@ -305,26 +305,31 @@ const TopicStyleSheet = ({ subscription, onClose }) => {
             <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600 }} noWrap>
               {topicDisplayName(sub)}
             </Typography>
-            <UnreadCount count={sub.new} />
+            <UnreadCount count={sub.new} total={sub.total} />
           </Box>
           <SectionLabel>{t("prefs_topics_colour")}</SectionLabel>
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, mb: 2.5 }}>
-            {TOPIC_COLORS.map((color) => (
+            {[NO_COLOR, ...TOPIC_COLORS].map((color) => (
               <ButtonBase
                 key={color}
-                aria-label={color}
+                aria-label={color === NO_COLOR ? t("prefs_topics_no_colour") : color}
+                title={color === NO_COLOR ? t("prefs_topics_no_colour") : color}
                 aria-pressed={style.color === color}
                 onClick={() => save({ color })}
                 sx={{
                   width: 32,
                   height: 32,
                   borderRadius: "50%",
-                  backgroundColor: color,
+                  ...(color === NO_COLOR
+                    ? { color: "text.secondary", boxShadow: (theme) => `inset 0 0 0 1.5px ${theme.palette.divider}` }
+                    : { backgroundColor: color }),
                   outline: style.color === color ? "3px solid" : "none",
                   outlineColor: "primary.main",
                   outlineOffset: 2,
                 }}
-              />
+              >
+                {color === NO_COLOR && <Ban size={18} />}
+              </ButtonBase>
             ))}
           </Box>
           <SectionLabel>{t("prefs_topics_icon")}</SectionLabel>

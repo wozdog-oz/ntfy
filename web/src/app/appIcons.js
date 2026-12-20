@@ -33,3 +33,22 @@ export const appFromTags = (tags) => {
     .find((k) => k in APPS);
   return key ? { key, name: APPS[key], icon: `/static/app-icons/${key}.png` } : null;
 };
+
+/**
+ * Custom fork: who sent a notification ("From"), from its first `app-*` tag. Known senders get their
+ * name and icon; other keys show as a title-cased name without an icon. null when there is no app tag.
+ * (ntfy messages have no sender field of their own.)
+ */
+export const senderFromTags = (tags) => {
+  const known = appFromTags(tags);
+  if (known) {
+    return known;
+  }
+  const tag = tags?.find(isAppTag);
+  if (!tag) {
+    return null;
+  }
+  const key = tag.slice(APP_TAG_PREFIX.length).toLowerCase();
+  const name = key.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return key ? { key, name, icon: null } : null;
+};

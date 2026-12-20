@@ -35,6 +35,7 @@ import {
   Copy as CopyLinkIcon,
   ExternalLink as OpenLinkIcon,
   Paperclip as AttachmentOpenIcon,
+  X as CloseLightboxIcon,
 } from "lucide-react";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { useTranslation } from "react-i18next";
@@ -53,11 +54,11 @@ import {
 } from "../app/utils";
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
-import { topicStyle } from "../app/topicStyle";
+import { inlineIconColor, topicStyle } from "../app/topicStyle";
 import TopicIcon from "./TopicIcon";
 import { TopicBadge } from "./TopicFilter";
 import prefs from "../app/Prefs";
-import { appFromTags, isAppTag } from "../app/appIcons";
+import { appFromTags, isAppTag, senderFromTags } from "../app/appIcons";
 import { LightboxBackdrop, VerticallyCenteredContainer } from "./styles";
 import subscriptionManager from "../app/SubscriptionManager";
 import notifier from "../app/Notifier";
@@ -379,6 +380,7 @@ const NotificationItem = (props) => {
   const date = formatDateTime(notification.time, dateFormat, timeFormat);
   const otherTags = unmatchedTags(notification.tags).filter((tag) => !isAppTag(tag));
   const app = appFromTags(notification.tags);
+  const sender = senderFromTags(notification.tags);
   const density = props.density ?? DENSITY.M;
   const [expanded, setExpanded] = useState(false);
   const clamp = density.clamp && !expanded ? density.clamp : 0;
@@ -460,11 +462,25 @@ const NotificationItem = (props) => {
                       marginRight: 0.5,
                     }}
                   >
-                    <TopicIcon name={props.topic.style.iconName} size={13} strokeWidth={2.5} color={props.topic.style.color} />
+                    <TopicIcon
+                      name={props.topic.style.iconName}
+                      size={13}
+                      strokeWidth={2.5}
+                      color={inlineIconColor(props.topic.style.color)}
+                    />
                     {props.topic.name}
                   </Box>
                 )}
                 {date}
+                {sender && (
+                  <Box
+                    component="span"
+                    title={t("notifications_from")}
+                    sx={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                  >
+                    · {sender.name}
+                  </Box>
+                )}
                 {[1, 2, 4, 5].includes(notification.priority) && (
                   <img
                     src={priorityFiles[notification.priority]}
@@ -633,6 +649,7 @@ const NotificationRow = ({ notification, topic, showTopic, density, last, onShow
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const app = appFromTags(notification.tags);
+  const sender = senderFromTags(notification.tags);
   const headline = notification.title ? formatTitle(notification) : formatMessage(notification);
   const time = new Date(notification.time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const badge = density.rowFont + 7;
@@ -665,11 +682,6 @@ const NotificationRow = ({ notification, topic, showTopic, density, last, onShow
             <Box component="span" sx={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {headline}
             </Box>
-            {showTopic && topic && (
-              <Box component="span" sx={{ color: "text.secondary", fontSize: "0.85em", whiteSpace: "nowrap", flexShrink: 0 }}>
-                {topic.name}
-              </Box>
-            )}
           </Box>
           {density === DENSITY.L && notification.title && (
             <Box sx={{ color: "text.secondary", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.9em" }}>
@@ -679,7 +691,29 @@ const NotificationRow = ({ notification, topic, showTopic, density, last, onShow
         </Box>
         <Box
           component="span"
-          sx={{ color: "text.secondary", fontSize: density.rowFont - 1, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
+          title={sender ? `${t("notifications_from")}: ${sender.name}` : undefined}
+          sx={{
+            width: 76,
+            flexShrink: 0,
+            color: "text.secondary",
+            fontSize: density.rowFont - 1,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {sender?.name ?? ""}
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            width: 58,
+            textAlign: "right",
+            color: "text.secondary",
+            fontSize: density.rowFont - 1,
+            flexShrink: 0,
+            fontVariantNumeric: "tabular-nums",
+          }}
         >
           {time}
         </Box>
@@ -806,21 +840,38 @@ const Image = (props) => {
       />
       <Modal open={open} onClose={() => setOpen(false)} slots={{ backdrop: LightboxBackdrop }}>
         <Fade in={open}>
-          <Box
-            component="img"
-            src={props.attachment.url}
-            alt={t("notifications_attachment_image")}
-            loading="lazy"
-            sx={{
-              maxWidth: 1,
-              maxHeight: 1,
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              padding: 4,
-            }}
-          />
+          <Box onClick={() => setOpen(false)} sx={{ position: "absolute", inset: 0, outline: "none", cursor: "zoom-out" }}>
+            <Box
+              component="img"
+              src={props.attachment.url}
+              alt={t("notifications_attachment_image")}
+              loading="lazy"
+              sx={{
+                maxWidth: 1,
+                maxHeight: 1,
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                padding: 4,
+                boxSizing: "border-box",
+              }}
+            />
+            <IconButton
+              aria-label={t("common_close")}
+              onClick={() => setOpen(false)}
+              sx={{
+                position: "absolute",
+                top: "calc(12px + env(safe-area-inset-top))",
+                right: 12,
+                color: "#fff",
+                backgroundColor: "rgba(0,0,0,0.45)",
+                "&:hover": { backgroundColor: "rgba(0,0,0,0.6)" },
+              }}
+            >
+              <CloseLightboxIcon size={22} />
+            </IconButton>
+          </Box>
         </Fade>
       </Modal>
     </>

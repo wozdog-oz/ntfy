@@ -439,6 +439,8 @@
   "prefs_topics_sync_on": "Topics, their order, colours and icons sync through your ntfy account.",
   "prefs_topics_sync_off": "Sign in to sync topics, order, colours and icons across devices.",
   "prefs_topics_sync_sign_in": "Sign in",
+  "notifications_from": "From",
+  "prefs_topics_no_colour": "No background colour",
   "prefs_topics_title": "Topics",
   "prefs_topics_description": "Drag to reorder the tabs; tap a topic to set its colour and icon",
   "prefs_topics_reorder": "Reorder {{topic}}",

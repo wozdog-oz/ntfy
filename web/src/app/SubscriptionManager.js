@@ -21,6 +21,7 @@ export class SubscriptionManager {
       subscriptions.map(async (s) => ({
         ...s,
         new: await this.db.notifications.where({ subscriptionId: s.id, new: 1 }).count(),
+        total: await this.db.notifications.where({ subscriptionId: s.id }).count(), // custom fork: "5 / 24"
       })),
     );
   }
