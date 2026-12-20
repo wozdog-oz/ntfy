@@ -12,6 +12,14 @@ export default defineConfig(({ mode }) => ({
     outDir: "build",
     assetsDir: "static/media",
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        // Custom fork: any-Lucide-icon picker loads each icon on demand; keep those ~1,700 tiny chunks in
+        // their own folder so the service worker doesn't precache them (see globIgnores below)
+        chunkFileNames: (chunk) =>
+          chunk.facadeModuleId?.includes("lucide-react/dist/esm/icons/") ? "static/media/lucide/[name]-[hash].js" : "static/media/[name]-[hash].js",
+      },
+    },
   },
   server: {
     port: 3000,
@@ -38,7 +46,7 @@ export default defineConfig(({ mode }) => ({
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,json}"],
         // static/version.json: what tapping the version checks against (app/appUpdate.js), never precached
-        globIgnores: ["config.js", "static/version.json"],
+        globIgnores: ["config.js", "static/version.json", "static/media/lucide/**"],
         manifestTransforms: [
           (entries) => ({
             manifest: entries.map((entry) =>

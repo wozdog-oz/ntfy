@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AllSubscriptions, SingleSubscription } from "./Notifications";
-import { darkTheme, lightTheme, look } from "./theme";
+import { makeTheme } from "./theme";
 import { StatusAlerts } from "./Navigation";
 import ActionBar from "./ActionBar";
 import Preferences from "./Preferences";
@@ -39,7 +39,16 @@ const App = () => {
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
   const themePreference = useLiveQuery(() => prefs.theme());
   const isDark = darkModeEnabled(prefersDarkMode, themePreference);
-  const theme = React.useMemo(() => createTheme({ ...(isDark ? darkTheme : lightTheme), direction: languageDir }), [isDark, languageDir]);
+  const colorTheme = useLiveQuery(() => prefs.colorTheme());
+  const theme = React.useMemo(
+    () => createTheme({ ...makeTheme(isDark ? "dark" : "light", colorTheme), direction: languageDir }),
+    [isDark, languageDir, colorTheme],
+  );
+
+  // Custom fork: the browser / iOS status bar takes the header's theme colour
+  useEffect(() => {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", theme.palette.header.main));
+  }, [theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute("lang", getKebabCaseLangStr(i18n.language));
@@ -148,7 +157,7 @@ const Layout = () => {
         {/* Custom fork: no sidebar and no send-message bar; topics are tabs in the header */}
         <ActionBar subscriptions={subscriptionsWithoutInternal} selected={selected} />
         <Main>
-          <HeaderSpacer withTabs={subscriptionsWithoutInternal?.length > 0} />
+          <HeaderSpacer />
           <StatusAlerts />
           <Outlet
             context={{
@@ -181,15 +190,8 @@ const Main = (props) => (
   </Box>
 );
 
-// Pushes content below the fixed header (title row, plus the tab row when there are topics)
-const HeaderSpacer = ({ withTabs }) => (
-  <Box
-    sx={{
-      flexShrink: 0,
-      height: `calc(${look.headerHeight + (withTabs ? look.tabsHeight + 1 : 0)}px + env(safe-area-inset-top))`,
-    }}
-  />
-);
+// Pushes content below the fixed header; ActionBar publishes its measured height as --header-height
+const HeaderSpacer = () => <Box sx={{ flexShrink: 0, height: "calc(var(--header-height, 128px))" }} />;
 
 const Loader = () => (
   <Backdrop

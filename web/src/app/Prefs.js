@@ -35,6 +35,9 @@ export const PREF_DEFAULTS = {
   dateFormat: DATE_FORMAT.SYSTEM,
   timeFormat: TIME_FORMAT.SYSTEM,
   webPushEnabled: false,
+  colorTheme: "standard",
+  density: "M", // custom fork: S / M / L
+  listView: "cards", // custom fork: cards / list
 };
 
 // Guards against values the current build doesn't know about (e.g. a pref synced from a newer
@@ -90,6 +93,33 @@ export class Prefs {
 
   async setTheme(mode) {
     await this.db.prefs.put({ key: "theme", value: mode });
+  }
+
+  // Custom fork: colour theme, list density and cards/list view (per device)
+  async colorTheme() {
+    return (await this.db.prefs.get("colorTheme"))?.value ?? PREF_DEFAULTS.colorTheme;
+  }
+
+  async setColorTheme(key) {
+    await this.db.prefs.put({ key: "colorTheme", value: key });
+  }
+
+  async density() {
+    const v = (await this.db.prefs.get("density"))?.value;
+    return ["S", "M", "L"].includes(v) ? v : PREF_DEFAULTS.density;
+  }
+
+  async setDensity(v) {
+    await this.db.prefs.put({ key: "density", value: v });
+  }
+
+  async listView() {
+    const v = (await this.db.prefs.get("listView"))?.value;
+    return ["cards", "list"].includes(v) ? v : PREF_DEFAULTS.listView;
+  }
+
+  async setListView(v) {
+    await this.db.prefs.put({ key: "listView", value: v });
   }
 
   async dateFormat() {

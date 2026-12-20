@@ -32,6 +32,15 @@ import { fetchOrThrow, UnauthorizedError } from "./errors";
 const delayMillis = 45000; // 45 seconds
 const intervalMillis = 900000; // 15 minutes
 
+// Custom fork: synced style fields; "" / -1 clear them on the server. display_name is always sent
+// because the server's PATCH replaces it.
+export const topicStylePayload = (sub) => ({
+  display_name: sub.displayName ?? null,
+  color: sub.color || "",
+  icon: sub.icon || "",
+  order: sub.order ?? -1,
+});
+
 class AccountApi {
   constructor() {
     this.timer = null;
@@ -220,6 +229,18 @@ class AccountApi {
     const subscription = await response.json(); // May throw SyntaxError
     console.log(`[AccountApi] Subscription`, subscription);
     return subscription;
+  }
+
+  /** Custom fork: push a topic's colour, icon and order to the account (no-op when signed out) */
+  async syncTopicStyle(subscription) {
+    if (!session.exists() || subscription.internal) {
+      return;
+    }
+    try {
+      await this.updateSubscription(subscription.baseUrl, subscription.topic, topicStylePayload(subscription));
+    } catch (e) {
+      console.log(`[AccountApi] Error syncing topic style`, e);
+    }
   }
 
   async deleteSubscription(baseUrl, topic) {
@@ -470,7 +491,9 @@ class AccountApi {
         }
       }
       if (account.subscriptions) {
-        await subscriptionManager.syncFromRemote(account.subscriptions, account.reservations);
+        const toPush = await subscriptionManager.syncFromRemote(account.subscriptions, account.reservations);
+        // Custom fork: upload topic colour/icon/order set on this device before sync existed
+        await Promise.all((toPush ?? []).map((sub) => this.updateSubscription(sub.baseUrl, sub.topic, topicStylePayload(sub))));
       }
       return account;
     } catch (e) {

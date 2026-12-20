@@ -462,6 +462,20 @@ func (s *Server) handleAccountSubscriptionChange(w http.ResponseWriter, r *http.
 	for _, sub := range prefs.Subscriptions {
 		if sub.BaseURL == updatedSubscription.BaseURL && sub.Topic == updatedSubscription.Topic {
 			sub.DisplayName = updatedSubscription.DisplayName
+			// Custom fork: style fields change only when sent; an empty string (or order -1) clears them
+			if updatedSubscription.Color != nil {
+				sub.Color = emptyToNil(updatedSubscription.Color)
+			}
+			if updatedSubscription.Icon != nil {
+				sub.Icon = emptyToNil(updatedSubscription.Icon)
+			}
+			if updatedSubscription.Order != nil {
+				if *updatedSubscription.Order < 0 {
+					sub.Order = nil
+				} else {
+					sub.Order = updatedSubscription.Order
+				}
+			}
 			subscription = sub
 			break
 		}
@@ -474,6 +488,18 @@ func (s *Server) handleAccountSubscriptionChange(w http.ResponseWriter, r *http.
 		return err
 	}
 	return s.writeJSON(w, subscription)
+}
+
+// emptyToNil turns an empty string pointer into nil (custom fork: clearing a synced style field)
+func emptyToNil(v *string) *string {
+	if v == nil || *v == "" {
+		return nil
+	}
+	if len(*v) > 64 {
+		trimmed := (*v)[:64]
+		return &trimmed
+	}
+	return v
 }
 
 func (s *Server) handleAccountSubscriptionDelete(w http.ResponseWriter, r *http.Request, v *visitor) error {

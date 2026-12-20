@@ -27,6 +27,10 @@ import {
   TriangleAlert,
   Zap,
 } from "lucide-react";
+import { iconNames } from "lucide-react/dynamic";
+
+export const ALL_ICON_NAMES = iconNames;
+const iconNameSet = new Set(iconNames);
 
 export const TOPIC_COLORS = ["#c1121f", "#d97351", "#d4a017", "#2f8f6b", "#0e8a9a", "#46668e", "#554d5e", "#7a5cc7", "#c2408a", "#4b5563"];
 
@@ -76,10 +80,10 @@ export const defaultTopicStyle = (subscription) => {
   return { color: TOPIC_COLORS[hash(subscription.topic ?? "") % TOPIC_COLORS.length], icon: "bell" };
 };
 
-/** Resolved style of a subscription: { color, iconName, Icon, custom } */
+/** Resolved style of a subscription: { color, iconName, custom }; render the icon with <TopicIcon name={iconName} /> */
 export const topicStyle = (subscription) => {
   const def = defaultTopicStyle(subscription);
   const color = subscription.color || def.color;
-  const iconName = TOPIC_ICONS[subscription.icon] ? subscription.icon : def.icon;
-  return { color, iconName, Icon: TOPIC_ICONS[iconName], custom: !!(subscription.color || subscription.icon) };
+  const iconName = subscription.icon && iconNameSet.has(subscription.icon) ? subscription.icon : def.icon;
+  return { color, iconName, custom: !!(subscription.color || subscription.icon) };
 };

@@ -1,7 +1,7 @@
 import {
   AppBar,
   Toolbar,
-  IconButton,
+  ButtonBase,
   Typography,
   Box,
   MenuItem,
@@ -26,12 +26,13 @@ import {
   Trash2 as ClearIcon,
   Plus as AddIcon,
   CircleMinus as UnsubscribeIcon,
-  Monitor,
-  Moon,
-  Sun,
+  LayoutGrid,
+  List,
+  CalendarX,
+  LogIn,
 } from "lucide-react";
 import * as React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -43,99 +44,242 @@ import db from "../app/db";
 import { topicDisplayName } from "../app/utils";
 import { fadeNavigate } from "../app/transition";
 import accountApi from "../app/AccountApi";
-import prefs, { THEME } from "../app/Prefs";
+import prefs from "../app/Prefs";
 import { UnauthorizedError } from "../app/errors";
 import PopupMenu from "./PopupMenu";
 import SubscribeDialog from "./SubscribeDialog";
-import TopicTabBar from "./TopicTabBar";
+import TopicFilter from "./TopicFilter";
 import { useIsLaunchedPWA } from "./hooks";
 import { look } from "./theme";
 
 /**
- * Header in the homelab-look style (copied from Finance Tracker's AppNavbar): "ntfy" on the left;
- * version, theme toggle and the menu on the right; topic tabs underneath. Replaces the sidebar.
+ * Header (custom fork): theme-coloured bar with a large "Notifications" title and the version;
+ * account, Settings and the menu on the right. Second row: topic filter drop-down, S/M/L density,
+ * Cards/List and Delete. Replaces the sidebar and the old topic tab row.
  */
 const ActionBar = (props) => {
+  const { t } = useTranslation();
   const [versionLabel, onVersionTap] = useVersionTap();
   const navigate = useNavigate();
   const location = useLocation();
+  const onSettings = location.pathname === routes.settings || location.pathname === routes.account;
+  const showToolbar = !onSettings && props.subscriptions?.length > 0;
+  // The header's height varies (toolbar row, safe area), so publish it for HeaderSpacer in App.jsx
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => document.documentElement.style.setProperty("--header-height", `${el.offsetHeight}px`));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <AppBar position="fixed" sx={{ paddingTop: "env(safe-area-inset-top)" }}>
-      <Toolbar disableGutters sx={{ minHeight: `${look.headerHeight}px !important`, px: { xs: 1, sm: 2 }, gap: 0.5 }}>
-        <Typography
-          variant="h6"
-          noWrap
-          component="button"
-          onClick={() => navigate(routes.app)}
-          sx={{
-            flexGrow: 0,
-            px: 1,
-            color: "text.primary",
-            background: "none",
-            border: 0,
-            cursor: "pointer",
-            font: "inherit",
-            fontWeight: 600,
-          }}
-        >
-          ntfy
-        </Typography>
-        <Box sx={{ flexGrow: 1 }} />
-        <Typography
-          variant="caption"
-          component="button"
-          type="button"
-          title="Check for a new version"
-          onClick={onVersionTap}
-          sx={{
-            display: { xs: "none", sm: "inline" },
-            color: "text.secondary",
-            fontVariantNumeric: "tabular-nums",
-            mr: 1,
-            background: "none",
-            border: 0,
-            cursor: "pointer",
-            p: 0,
-          }}
-        >
-          {versionLabel}
-        </Typography>
-        <ThemeToggle />
-        <ProfileIcon />
-        <AppMenu subscriptions={props.subscriptions} selected={props.selected} />
+    <AppBar ref={ref} position="fixed" sx={{ paddingTop: "env(safe-area-inset-top)" }}>
+      <Toolbar disableGutters sx={{ minHeight: `${look.headerHeight}px !important`, px: 2, py: 1, gap: 1, alignItems: "center" }}>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography
+            component="button"
+            onClick={() => navigate(routes.app)}
+            sx={{
+              display: "block",
+              color: "inherit",
+              background: "none",
+              border: 0,
+              p: 0,
+              cursor: "pointer",
+              fontSize: 28,
+              fontWeight: 800,
+              letterSpacing: "-0.5px",
+              lineHeight: 1.1,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {onSettings ? t("action_bar_settings") : t("action_bar_title")}
+          </Typography>
+          <Typography
+            component="button"
+            type="button"
+            title="Check for a new version"
+            onClick={onVersionTap}
+            sx={{
+              display: "block",
+              color: "inherit",
+              opacity: 0.75,
+              fontSize: 11,
+              fontWeight: 600,
+              fontVariantNumeric: "tabular-nums",
+              background: "none",
+              border: 0,
+              cursor: "pointer",
+              p: 0,
+            }}
+          >
+            {versionLabel}
+          </Typography>
+        </Box>
+        <Glass>
+          <ProfileIcon />
+          <GlassButton label={t("action_bar_settings")} onClick={() => navigate(routes.settings)} active={onSettings}>
+            <Settings size={18} />
+          </GlassButton>
+          <AppMenu subscriptions={props.subscriptions} selected={props.selected} />
+        </Glass>
       </Toolbar>
-      <TopicTabBar subscriptions={props.subscriptions} selected={props.selected} onAllView={location.pathname === routes.app} />
+      {showToolbar && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2, pb: 1.5, pt: 0.5 }}>
+          <TopicFilter subscriptions={props.subscriptions} selected={props.selected} />
+          <Box sx={{ flexGrow: 1 }} />
+          <DensityToggle />
+          <Glass>
+            <ViewToggle />
+            <DeleteMenu subscriptions={props.subscriptions} selected={props.selected} />
+          </Glass>
+        </Box>
+      )}
     </AppBar>
   );
 };
 
-// Cycles system -> light -> dark, like Finance Tracker's ThemeToggle
-const themeIcons = { [THEME.SYSTEM]: Monitor, [THEME.LIGHT]: Sun, [THEME.DARK]: Moon };
-const themeCycle = { [THEME.SYSTEM]: THEME.LIGHT, [THEME.LIGHT]: THEME.DARK, [THEME.DARK]: THEME.SYSTEM };
+// Translucent white pill on the header colour, holding small round buttons
+const Glass = ({ children }) => (
+  <Box
+    sx={{
+      display: "flex",
+      alignItems: "center",
+      gap: "2px",
+      p: "3px",
+      borderRadius: "20px",
+      backgroundColor: "rgba(255,255,255,0.18)",
+      border: "1px solid rgba(255,255,255,0.25)",
+      flexShrink: 0,
+    }}
+  >
+    {children}
+  </Box>
+);
 
-const ThemeToggle = () => {
+const GlassButton = ({ label, active, onClick, children, width = 32 }) => (
+  <ButtonBase
+    onClick={onClick}
+    aria-label={label}
+    aria-pressed={active}
+    title={label}
+    sx={{
+      width,
+      height: 30,
+      borderRadius: "15px",
+      color: active ? "header.main" : "#fff",
+      backgroundColor: active ? "#fff" : "transparent",
+      fontSize: 12,
+      fontWeight: 700,
+      transition: "background-color 120ms",
+    }}
+  >
+    {children}
+  </ButtonBase>
+);
+
+const DensityToggle = () => {
   const { t } = useTranslation();
-  const theme = useLiveQuery(() => prefs.theme()) ?? THEME.SYSTEM;
-  const Icon = themeIcons[theme] ?? Monitor;
-  const label = t("action_bar_theme_toggle", { theme });
+  const density = useLiveQuery(() => prefs.density()) ?? "M";
   return (
-    <IconButton size="small" onClick={() => prefs.setTheme(themeCycle[theme] ?? THEME.SYSTEM)} aria-label={label} title={label}>
-      <Icon size={20} />
-    </IconButton>
+    <Glass>
+      {["S", "M", "L"].map((d) => (
+        <GlassButton
+          key={d}
+          width={26}
+          label={t("action_bar_density", { size: d })}
+          active={density === d}
+          onClick={() => prefs.setDensity(d)}
+        >
+          {d}
+        </GlassButton>
+      ))}
+    </Glass>
   );
 };
 
-// One menu that changes with the tab: topic actions on a topic tab, "clear all" on All
+const ViewToggle = () => {
+  const { t } = useTranslation();
+  const view = useLiveQuery(() => prefs.listView()) ?? "cards";
+  return (
+    <>
+      <GlassButton label={t("action_bar_view_cards")} active={view === "cards"} onClick={() => prefs.setListView("cards")}>
+        <LayoutGrid size={17} />
+      </GlassButton>
+      <GlassButton label={t("action_bar_view_list")} active={view === "list"} onClick={() => prefs.setListView("list")}>
+        <List size={17} />
+      </GlassButton>
+    </>
+  );
+};
+
+// Delete menu: everything in the current topic (or all topics), or everything except today's
+const DeleteMenu = ({ subscriptions, selected }) => {
+  const { t } = useTranslation();
+  const [anchorEl, setAnchorEl] = useState(null);
+  const [confirm, setConfirm] = useState(null); // "all" | "beforeToday"
+  const scope = selected ? `"${topicDisplayName(selected)}"` : t("action_bar_delete_scope_all");
+  const handleDelete = async () => {
+    const targets = selected ? [selected] : subscriptions;
+    if (confirm === "all") {
+      await Promise.all(targets.map((s) => subscriptionManager.deleteNotifications(s.id)));
+    } else {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const before = Math.floor(startOfToday.getTime() / 1000);
+      await Promise.all(targets.map((s) => subscriptionManager.deleteNotificationsBefore(s.id, before)));
+    }
+    setConfirm(null);
+  };
+  return (
+    <>
+      <GlassButton label={t("notifications_delete")} active={!!anchorEl} onClick={(ev) => setAnchorEl(ev.currentTarget)}>
+        <ClearIcon size={17} />
+      </GlassButton>
+      <PopupMenu horizontal="right" anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)}>
+        <MenuItem onClick={() => setConfirm("all")}>
+          <ListItemIcon sx={{ color: "error.main" }}>
+            <ClearIcon size={18} />
+          </ListItemIcon>
+          {t("action_bar_delete_all", { scope })}
+        </MenuItem>
+        <MenuItem onClick={() => setConfirm("beforeToday")}>
+          <ListItemIcon sx={{ color: "error.main" }}>
+            <CalendarX size={18} />
+          </ListItemIcon>
+          {t("action_bar_delete_before_today")}
+        </MenuItem>
+      </PopupMenu>
+      <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{confirm === "all" ? t("action_bar_delete_all", { scope }) : t("action_bar_delete_before_today")}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {confirm === "all"
+              ? t("action_bar_delete_all_description", { scope })
+              : t("action_bar_delete_before_today_description", { scope })}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(null)}>{t("common_cancel")}</Button>
+          <Button color="error" onClick={handleDelete}>
+            {t("notifications_delete")}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  );
+};
+
+// The ⋮ menu: topic actions (mute, unsubscribe) on a topic, plus subscribe and reload
 const AppMenu = ({ subscriptions, selected }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const isLaunchedPWA = useIsLaunchedPWA();
   const [anchorEl, setAnchorEl] = useState(null);
-  const [clearOpen, setClearOpen] = useState(false);
   const [subscribeDialogKey, setSubscribeDialogKey] = useState(0);
   const [subscribeDialogOpen, setSubscribeDialogOpen] = useState(false);
-  const onAllView = location.pathname === routes.app;
 
   const handleSubscribeReset = () => {
     setSubscribeDialogOpen(false);
@@ -168,12 +312,6 @@ const AppMenu = ({ subscriptions, selected }) => {
     navigate(routes.app);
   };
 
-  const handleClear = async () => {
-    setClearOpen(false);
-    const targets = selected ? [selected] : await subscriptionManager.all();
-    await Promise.all(targets.map((s) => subscriptionManager.deleteNotifications(s.id)));
-  };
-
   // A plain reload would just serve the precached PWA shell, so purge the service worker caches first
   const handleReload = async () => {
     try {
@@ -190,18 +328,10 @@ const AppMenu = ({ subscriptions, selected }) => {
 
   return (
     <>
-      <IconButton size="small" edge="end" onClick={(ev) => setAnchorEl(ev.currentTarget)} aria-label={t("action_bar_toggle_action_menu")}>
-        <MoreVertIcon size={20} />
-      </IconButton>
+      <GlassButton label={t("action_bar_toggle_action_menu")} active={!!anchorEl} onClick={(ev) => setAnchorEl(ev.currentTarget)}>
+        <MoreVertIcon size={18} />
+      </GlassButton>
       <PopupMenu horizontal="right" anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)}>
-        {selected && (
-          <MenuItem onClick={() => setClearOpen(true)}>
-            <ListItemIcon>
-              <ClearIcon size={18} />
-            </ListItemIcon>
-            {t("action_bar_clear_topic_notifications")}
-          </MenuItem>
-        )}
         {selected && (
           <MenuItem onClick={handleToggleMute}>
             <ListItemIcon>{selected.mutedUntil ? <NotificationsIcon size={18} /> : <NotificationsOffIcon size={18} />}</ListItemIcon>
@@ -216,26 +346,12 @@ const AppMenu = ({ subscriptions, selected }) => {
             {t("action_bar_unsubscribe")}
           </MenuItem>
         )}
-        {onAllView && (
-          <MenuItem onClick={() => setClearOpen(true)}>
-            <ListItemIcon>
-              <ClearIcon size={18} />
-            </ListItemIcon>
-            {t("action_bar_clear_notifications")}
-          </MenuItem>
-        )}
-        {(selected || onAllView) && <Divider />}
+        {selected && <Divider />}
         <MenuItem onClick={() => setSubscribeDialogOpen(true)}>
           <ListItemIcon>
             <AddIcon size={18} />
           </ListItemIcon>
           {t("nav_button_subscribe")}
-        </MenuItem>
-        <MenuItem onClick={() => navigate(routes.settings)}>
-          <ListItemIcon>
-            <Settings size={18} />
-          </ListItemIcon>
-          {t("action_bar_settings")}
         </MenuItem>
         {isLaunchedPWA && (
           <MenuItem onClick={handleReload}>
@@ -246,22 +362,6 @@ const AppMenu = ({ subscriptions, selected }) => {
           </MenuItem>
         )}
       </PopupMenu>
-      <Dialog open={clearOpen} onClose={() => setClearOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{selected ? t("action_bar_clear_topic_notifications") : t("action_bar_clear_notifications")}?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {selected
-              ? `This removes every notification in "${topicDisplayName(selected)}" from this device.`
-              : "This removes every notification in all topics from this device."}
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setClearOpen(false)}>{t("common_cancel")}</Button>
-          <Button color="error" onClick={handleClear}>
-            {t("notifications_delete")}
-          </Button>
-        </DialogActions>
-      </Dialog>
       <SubscribeDialog
         key={`subscribeDialog${subscribeDialogKey}`} // Resets dialog when canceled/closed
         open={subscribeDialogOpen}
@@ -291,19 +391,14 @@ const ProfileIcon = () => {
   return (
     <>
       {session.exists() && (
-        <IconButton size="small" onClick={(ev) => setAnchorEl(ev.currentTarget)} aria-label={t("action_bar_profile_title")}>
-          <AccountCircleIcon size={20} />
-        </IconButton>
+        <GlassButton label={t("action_bar_profile_title")} active={open} onClick={(ev) => setAnchorEl(ev.currentTarget)}>
+          <AccountCircleIcon size={18} />
+        </GlassButton>
       )}
       {!session.exists() && config.enable_login && (
-        <Button size="small" onClick={() => fadeNavigate(navigate, routes.login)} aria-label={t("action_bar_sign_in")}>
-          {t("action_bar_sign_in")}
-        </Button>
-      )}
-      {!session.exists() && config.enable_signup && (
-        <Button size="small" variant="outlined" onClick={() => fadeNavigate(navigate, routes.signup)} aria-label={t("action_bar_sign_up")}>
-          {t("action_bar_sign_up")}
-        </Button>
+        <GlassButton label={t("action_bar_sign_in")} onClick={() => fadeNavigate(navigate, routes.login)}>
+          <LogIn size={18} />
+        </GlassButton>
       )}
       <PopupMenu horizontal="right" anchorEl={anchorEl} open={open} onClose={() => setAnchorEl(null)}>
         <MenuItem onClick={() => navigate(routes.account)}>

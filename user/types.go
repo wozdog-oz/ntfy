@@ -136,6 +136,10 @@ type Subscription struct {
 	BaseURL     string  `json:"base_url"`
 	Topic       string  `json:"topic"`
 	DisplayName *string `json:"display_name"`
+	// Custom fork: web app topic colour (#rrggbb), Lucide icon name and tab order, synced between devices
+	Color *string `json:"color,omitempty"`
+	Icon  *string `json:"icon,omitempty"`
+	Order *int    `json:"order,omitempty"`
 }
 
 // Context returns fields for the log

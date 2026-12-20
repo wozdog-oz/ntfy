@@ -111,17 +111,28 @@ export class SubscriptionManager {
 
   async syncFromRemote(remoteSubscriptions, remoteReservations) {
     console.log(`[SubscriptionManager] Syncing subscriptions from remote`, remoteSubscriptions);
+    const toPush = [];
 
     // Add remote subscriptions
     const remoteIds = await Promise.all(
       remoteSubscriptions.map(async (remote) => {
         const reservation = remoteReservations?.find((r) => remote.base_url === config.base_url && remote.topic === r.topic) || null;
 
+        // Custom fork: colour, icon and tab order sync too. Remote wins when it has a value; a topic
+        // styled on this device before sync existed (remote has nothing) is pushed up instead.
+        const existing = await this.get(topicUrl(remote.base_url, remote.topic));
+        const remoteHasStyle = remote.color !== undefined || remote.icon !== undefined || remote.order !== undefined;
+        const style = remoteHasStyle ? { color: remote.color ?? null, icon: remote.icon ?? null, order: remote.order ?? null } : {};
+        if (!remoteHasStyle && existing && (existing.color || existing.icon || existing.order != null)) {
+          toPush.push(existing);
+        }
+
         // upsert(): for topics that already exist locally this merges in the latest remote
         // display name and reservation (see upsert() for why this matters).
         const local = await this.upsert(remote.base_url, remote.topic, {
           displayName: remote.display_name, // May be undefined
           reservation, // May be null!
+          ...style,
         });
 
         return local.id;
@@ -139,6 +150,7 @@ export class SubscriptionManager {
         }
       }),
     );
+    return toPush; // custom fork: local styles the account doesn't have yet (AccountApi pushes them)
   }
 
   async updateWebPushSubscriptions(topics) {
@@ -259,6 +271,14 @@ export class SubscriptionManager {
 
   async deleteNotifications(subscriptionId) {
     await this.db.notifications.where({ subscriptionId }).delete();
+  }
+
+  /** Custom fork: delete a topic's notifications older than `time` (unix seconds), e.g. all but today's */
+  async deleteNotificationsBefore(subscriptionId, time) {
+    await this.db.notifications
+      .where({ subscriptionId })
+      .and((n) => n.time < time)
+      .delete();
   }
 
   async markNotificationRead(notificationId) {

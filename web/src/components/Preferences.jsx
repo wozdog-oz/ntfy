@@ -28,6 +28,9 @@ import {
   DialogContent,
   DialogActions,
   useTheme,
+  ButtonBase,
+  ToggleButton,
+  ToggleButtonGroup,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import CloseIcon from "@mui/icons-material/Close";
@@ -54,6 +57,7 @@ import { useIsLaunchedPWA, useNotificationPermissionListener } from "./hooks";
 import { usePrefCache } from "./PrefCache";
 import { useVersionTap } from "../app/appUpdate";
 import TopicSettings from "./TopicSettings";
+import { COLOR_THEMES, DEFAULT_COLOR_THEME } from "../app/colorThemes";
 
 const maybeUpdateAccountSettings = async (payload) => {
   if (!session.exists()) {
@@ -75,11 +79,11 @@ const Preferences = () => {
   return (
     <Container maxWidth="md" sx={{ marginTop: 3, marginBottom: 3 }}>
       <Stack spacing={3}>
+        <Appearance />
         <TopicSettings subscriptions={subscriptions} />
         <Notifications />
         <Reservations />
         <Users />
-        <Appearance />
         <Typography
           variant="caption"
           component="button"
@@ -253,28 +257,50 @@ const FormatExample = ({ children }) => (
   </Box>
 );
 
+// Custom fork: colour themes (from the Daily Tasks app) and System / Light / Dark
 const Theme = () => {
   const { t } = useTranslation();
-  const labelId = "prefTheme";
   const { theme } = usePrefCache();
-  const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)");
-  const handleChange = async (ev) => {
-    await prefs.setTheme(ev.target.value);
-  };
-
+  const colorTheme = useLiveQuery(() => prefs.colorTheme()) ?? DEFAULT_COLOR_THEME;
+  const isDark = useTheme().palette.mode === "dark";
   return (
-    <Pref labelId={labelId} title={t("prefs_appearance_theme_title")}>
-      <FormControl fullWidth variant="standard" sx={{ m: 1 }}>
-        <Select value={theme} onChange={handleChange} aria-labelledby={labelId}>
-          <MenuItem value={THEME.SYSTEM}>
-            {t("prefs_system_default")}
-            <FormatExample>{prefersDarkMode ? t("prefs_appearance_theme_dark") : t("prefs_appearance_theme_light")}</FormatExample>
-          </MenuItem>
-          <MenuItem value={THEME.DARK}>{t("prefs_appearance_theme_dark")}</MenuItem>
-          <MenuItem value={THEME.LIGHT}>{t("prefs_appearance_theme_light")}</MenuItem>
-        </Select>
-      </FormControl>
-    </Pref>
+    <Box sx={{ mb: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 2 }}>
+        {Object.entries(COLOR_THEMES).map(([key, ct]) => (
+          <ButtonBase
+            key={key}
+            onClick={() => prefs.setColorTheme(key)}
+            aria-pressed={colorTheme === key}
+            sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0.75, fontSize: 12, color: "text.secondary" }}
+          >
+            <Box
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: "50%",
+                backgroundColor: isDark ? ct.accent.dark : ct.accent.light,
+                outline: colorTheme === key ? "3px solid" : "none",
+                outlineColor: "text.primary",
+                outlineOffset: 2,
+              }}
+            />
+            {ct.title}
+          </ButtonBase>
+        ))}
+      </Box>
+      <ToggleButtonGroup
+        exclusive
+        fullWidth
+        size="small"
+        value={theme}
+        onChange={(ev, v) => v && prefs.setTheme(v)}
+        aria-label={t("prefs_appearance_theme_title")}
+      >
+        <ToggleButton value={THEME.SYSTEM}>{t("prefs_appearance_theme_system")}</ToggleButton>
+        <ToggleButton value={THEME.LIGHT}>{t("prefs_appearance_theme_light")}</ToggleButton>
+        <ToggleButton value={THEME.DARK}>{t("prefs_appearance_theme_dark")}</ToggleButton>
+      </ToggleButtonGroup>
+    </Box>
   );
 };
 
@@ -623,8 +649,8 @@ const Appearance = () => {
       <Typography variant="h5" sx={{ marginBottom: 2 }}>
         {t("prefs_appearance_title")}
       </Typography>
+      <Theme />
       <PrefGroup>
-        <Theme />
         <DateFormat />
         <TimeFormat />
         <Language />

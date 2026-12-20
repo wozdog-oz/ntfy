@@ -1,13 +1,18 @@
 import * as React from "react";
 import { useRef, useState } from "react";
-import { Box, Button, ButtonBase, Card, Drawer, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Card, Drawer, InputAdornment, TextField, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { ChevronRight, GripVertical } from "lucide-react";
+import { ChevronRight, Cloud, CloudOff, GripVertical, Search } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import accountApi from "../app/AccountApi";
+import session from "../app/Session";
+import routes from "./routes";
 import { useTranslation } from "react-i18next";
 import { topicDisplayName } from "../app/utils";
-import { TOPIC_COLORS, TOPIC_ICONS, topicStyle } from "../app/topicStyle";
+import { ALL_ICON_NAMES, TOPIC_COLORS, TOPIC_ICONS, topicStyle } from "../app/topicStyle";
+import TopicIcon from "./TopicIcon";
 import subscriptionManager from "../app/SubscriptionManager";
-import { UnreadCount } from "./TopicTabBar";
+import UnreadCount from "./UnreadCount";
 import { look } from "./theme";
 
 // Custom fork: Settings card listing every subscribed topic with its colour, icon and unread
@@ -27,6 +32,7 @@ const TopicSettings = ({ subscriptions }) => {
       <Typography variant="body2" sx={{ color: "text.secondary", mb: 1 }}>
         {t("prefs_topics_description")}
       </Typography>
+      <SyncNote />
       <Box ref={drag.listRef}>
         {drag.items.map((subscription, index) => {
           const dragging = drag.dragId === subscription.id;
@@ -130,6 +136,7 @@ const useDragReorder = (subscriptions) => {
       setOffset(0);
       if (s.index !== s.startIndex) {
         await subscriptionManager.setTopicOrder(next);
+        await Promise.all(next.map(syncStyle));
       }
       setOrder(null);
     };
@@ -141,8 +148,40 @@ const useDragReorder = (subscriptions) => {
   return { listRef, items, dragId, offset, onPointerDown };
 };
 
+// Local write, then push to the ntfy account so other devices get it (no-op when signed out)
+const syncStyle = async (id) => {
+  const fresh = await subscriptionManager.get(id);
+  if (fresh) {
+    await accountApi.syncTopicStyle(fresh);
+  }
+};
+
+const saveStyle = async (id, style) => {
+  await subscriptionManager.setTopicStyle(id, style);
+  await syncStyle(id);
+};
+
+const SyncNote = () => {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const signedIn = session.exists();
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 13, color: "text.secondary", mb: 1 }}>
+      {signedIn ? <Cloud size={16} style={{ flexShrink: 0 }} /> : <CloudOff size={16} style={{ flexShrink: 0 }} />}
+      <Box component="span" sx={{ flexGrow: 1 }}>
+        {signedIn ? t("prefs_topics_sync_on") : t("prefs_topics_sync_off")}
+      </Box>
+      {!signedIn && config.enable_login && (
+        <Button size="small" onClick={() => navigate(routes.login)} sx={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+          {t("prefs_topics_sync_sign_in")}
+        </Button>
+      )}
+    </Box>
+  );
+};
+
 const TopicIconBox = ({ subscription, size = 28 }) => {
-  const { color, Icon } = topicStyle(subscription);
+  const { color, iconName } = topicStyle(subscription);
   return (
     <Box
       sx={{
@@ -157,8 +196,71 @@ const TopicIconBox = ({ subscription, size = 28 }) => {
         flexShrink: 0,
       }}
     >
-      <Icon size={Math.round(size * 0.6)} />
+      <TopicIcon name={iconName} size={Math.round(size * 0.6)} />
     </Box>
+  );
+};
+
+// Any Lucide icon: the common ones when the search is empty, otherwise every icon whose name matches
+const MAX_RESULTS = 64;
+const IconPicker = ({ selected, color, onSelect }) => {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase().replace(/\s+/g, "-");
+  const matches = q ? ALL_ICON_NAMES.filter((name) => name.includes(q)) : null;
+  let names = matches ? matches.slice(0, MAX_RESULTS) : Object.keys(TOPIC_ICONS);
+  if (!matches && !names.includes(selected)) {
+    names = [selected, ...names];
+  }
+  return (
+    <>
+      <TextField
+        fullWidth
+        size="small"
+        value={query}
+        onChange={(ev) => setQuery(ev.target.value)}
+        placeholder={t("prefs_topics_icon_search")}
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search size={16} />
+              </InputAdornment>
+            ),
+            endAdornment: matches && (
+              <InputAdornment position="end">
+                <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                  {t("prefs_topics_icon_matches", { count: matches.length })}
+                </Typography>
+              </InputAdornment>
+            ),
+          },
+        }}
+        sx={{ mb: 1 }}
+      />
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 0.75, maxHeight: 220, overflowY: "auto" }}>
+        {names.map((name) => {
+          const isSelected = selected === name;
+          return (
+            <ButtonBase
+              key={name}
+              aria-label={name}
+              title={name}
+              aria-pressed={isSelected}
+              onClick={() => onSelect(name)}
+              sx={{
+                height: 40,
+                borderRadius: `${look.radiusField + 2}px`,
+                backgroundColor: (theme) => (isSelected ? color : alpha(theme.palette.text.primary, 0.06)),
+                color: isSelected ? "#fff" : "text.secondary",
+              }}
+            >
+              <TopicIcon name={name} size={19} />
+            </ButtonBase>
+          );
+        })}
+      </Box>
+    </>
   );
 };
 
@@ -177,7 +279,7 @@ const TopicStyleSheet = ({ subscription, onClose }) => {
   }
   const sub = subscription ?? last;
   const style = sub ? topicStyle(sub) : null;
-  const save = (change) => subscriptionManager.setTopicStyle(sub.id, { color: sub.color, icon: sub.icon, ...change });
+  const save = (change) => saveStyle(sub.id, { color: sub.color, icon: sub.icon, ...change });
   return (
     <Drawer
       anchor="bottom"
@@ -226,34 +328,9 @@ const TopicStyleSheet = ({ subscription, onClose }) => {
             ))}
           </Box>
           <SectionLabel>{t("prefs_topics_icon")}</SectionLabel>
-          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 0.75 }}>
-            {Object.entries(TOPIC_ICONS).map(([name, Icon]) => {
-              const selected = style.iconName === name;
-              return (
-                <ButtonBase
-                  key={name}
-                  aria-label={name}
-                  aria-pressed={selected}
-                  onClick={() => save({ icon: name })}
-                  sx={{
-                    height: 40,
-                    borderRadius: `${look.radiusField + 2}px`,
-                    backgroundColor: (theme) => (selected ? style.color : alpha(theme.palette.text.primary, 0.06)),
-                    color: selected ? "#fff" : "text.secondary",
-                  }}
-                >
-                  <Icon size={19} />
-                </ButtonBase>
-              );
-            })}
-          </Box>
+          <IconPicker selected={style.iconName} color={style.color} onSelect={(icon) => save({ icon })} />
           <Box sx={{ display: "flex", justifyContent: "space-between", mt: 2 }}>
-            <Button
-              color="inherit"
-              disabled={!style.custom}
-              onClick={() => subscriptionManager.setTopicStyle(sub.id, {})}
-              sx={{ color: "text.secondary" }}
-            >
+            <Button color="inherit" disabled={!style.custom} onClick={() => saveStyle(sub.id, {})} sx={{ color: "text.secondary" }}>
               {t("prefs_topics_reset")}
             </Button>
             <Button onClick={onClose}>{t("common_close")}</Button>

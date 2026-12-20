@@ -2,6 +2,8 @@
 // skill template (apps/fintrack/src/assets/styles/main.css). The oklch tokens there are converted
 // to hex here because MUI's colour helpers can't parse oklch. Look upgrades: diff against that file.
 
+import { COLOR_THEMES, DEFAULT_COLOR_THEME, mixHex } from "../app/colorThemes";
+
 const fontFamily = ["ui-sans-serif", "system-ui", "-apple-system", "BlinkMacSystemFont", '"Segoe UI"', "Roboto", "sans-serif"].join(",");
 
 // Each app sets its brand once (primary); everything else is neutral greys and the status colours
@@ -44,8 +46,14 @@ export const look = {
 };
 
 /** @returns {import("@mui/material").ThemeOptions} */
-const makeTheme = (mode) => {
-  const c = homelabColors[mode];
+export const makeTheme = (mode, colorThemeKey = DEFAULT_COLOR_THEME) => {
+  const ct = COLOR_THEMES[colorThemeKey] ?? COLOR_THEMES[DEFAULT_COLOR_THEME];
+  const accent = ct.accent[mode];
+  const c = { ...homelabColors[mode], primary: accent, primaryContent: mode === "dark" ? "#16161a" : "#ffffff" };
+  // List background: the theme's wash over the base (stronger in dark so it shows), like Daily Tasks
+  const listBackground = ct.wash ? mixHex(c.base200, ct.wash, mode === "dark" ? 0.14 : 0.1) : c.base200;
+  // Header: the theme colour, darkened a little in dark mode
+  const header = mode === "dark" ? mixHex(ct.header, "#000000", 0.35) : ct.header;
   const border = `1px solid ${c.base300}`;
   return {
     shape: { borderRadius: look.radiusField },
@@ -66,7 +74,8 @@ const makeTheme = (mode) => {
       error: { main: c.error },
       success: { main: c.success },
       warning: { main: c.warning },
-      background: { default: c.base100, paper: c.base100 },
+      background: { default: listBackground, paper: c.base100 },
+      header: { main: header, contrastText: "#ffffff" },
       text: { primary: c.baseContent, secondary: c.secondary },
       divider: c.base300,
       action: { selected: c.base200, hover: c.base200 },
@@ -88,7 +97,7 @@ const makeTheme = (mode) => {
       MuiAppBar: {
         defaultProps: { elevation: 0, color: "inherit" },
         styleOverrides: {
-          root: { backgroundColor: c.base100, borderBottom: border, color: c.baseContent },
+          root: { backgroundColor: header, color: "#ffffff" },
         },
       },
       MuiCard: {
@@ -190,6 +199,3 @@ const makeTheme = (mode) => {
     },
   };
 };
-
-export const lightTheme = makeTheme("light");
-export const darkTheme = makeTheme("dark");

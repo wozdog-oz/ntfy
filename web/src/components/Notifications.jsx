@@ -32,12 +32,15 @@ import {
   EllipsisVertical as MoreVertIcon,
   Trash2 as DeleteIcon,
   ListX as DeleteDayIcon,
-  CalendarX2 as DeleteOlderIcon,
+  Copy as CopyLinkIcon,
+  ExternalLink as OpenLinkIcon,
+  Paperclip as AttachmentOpenIcon,
 } from "lucide-react";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { useTranslation } from "react-i18next";
 import { alpha } from "@mui/material/styles";
 import { useOutletContext } from "react-router-dom";
+import { useLiveQuery } from "dexie-react-hooks";
 import {
   copyToClipboard,
   formatBytes,
@@ -51,6 +54,9 @@ import {
 import { ACTION_BROADCAST, ACTION_COPY, ACTION_HTTP, ACTION_VIEW } from "../app/actions";
 import { formatMessage, formatTitle, isImage } from "../app/notificationUtils";
 import { topicStyle } from "../app/topicStyle";
+import TopicIcon from "./TopicIcon";
+import { TopicBadge } from "./TopicFilter";
+import prefs from "../app/Prefs";
 import { appFromTags, isAppTag } from "../app/appIcons";
 import { LightboxBackdrop, VerticallyCenteredContainer } from "./styles";
 import subscriptionManager from "../app/SubscriptionManager";
@@ -63,6 +69,9 @@ import AttachmentIcon from "./AttachmentIcon";
 import SwipeToDelete from "./SwipeToDelete";
 import { useAutoSubscribe } from "./hooks";
 import { usePrefCache } from "./PrefCache";
+
+const topicsById = (subscriptions) =>
+  Object.fromEntries(subscriptions.map((s) => [s.id, { subscription: s, name: topicDisplayName(s), style: topicStyle(s) }]));
 
 const priorityFiles = {
   1: priority1,
@@ -102,8 +111,7 @@ const AllSubscriptionsList = (props) => {
   if (subscriptions.length === 0 || notifications.length === 0) {
     return null;
   }
-  const topics = Object.fromEntries(subscriptions.map((s) => [s.id, { name: topicDisplayName(s), style: topicStyle(s) }]));
-  return <NotificationList key="all" notifications={notifications} topics={topics} />;
+  return <NotificationList key="all" notifications={notifications} topics={topicsById(subscriptions)} />;
 };
 
 const SingleSubscriptionList = (props) => {
@@ -123,7 +131,36 @@ const SingleSubscriptionList = (props) => {
   if (notifications.length === 0) {
     return null;
   }
-  return <NotificationList id={subscription.id} notifications={notifications} />;
+  return <NotificationList id={subscription.id} notifications={notifications} topics={topicsById([subscription])} showTopic={false} />;
+};
+
+// Custom fork: S / M / L density (header toggle) for cards and list rows
+export const DENSITY = {
+  S: {
+    gap: 0.75,
+    pad: "8px 12px",
+    title: "0.9375rem",
+    body: "0.875rem",
+    meta: 12,
+    thumb: 56,
+    icon: 30,
+    clamp: 3,
+    rowPad: 0.5,
+    rowFont: 13,
+  },
+  M: { gap: 1.25, pad: "12px 14px", title: "1rem", body: "0.9375rem", meta: 13, thumb: 84, icon: 40, clamp: 0, rowPad: 0.9, rowFont: 14 },
+  L: {
+    gap: 1.75,
+    pad: "16px 18px",
+    title: "1.125rem",
+    body: "1.0625rem",
+    meta: 14,
+    thumb: 128,
+    icon: 48,
+    clamp: 0,
+    rowPad: 1.25,
+    rowFont: 15,
+  },
 };
 
 // Local calendar day of a notification timestamp (seconds), e.g. "2026-10-16"
@@ -168,28 +205,20 @@ const NotificationList = (props) => {
   const [snackOpen, setSnackOpen] = useState(false);
   const [maxCount, setMaxCount] = useState(pageSize);
   const [pendingDelete, setPendingDelete] = useState(null); // { title, description, ids } awaiting confirmation
+  const density = DENSITY[useLiveQuery(() => prefs.density()) ?? "M"] ?? DENSITY.M;
+  const view = useLiveQuery(() => prefs.listView()) ?? "cards";
+  const showTopic = props.showTopic ?? true;
   const count = Math.min(notifications.length, maxCount);
 
   // Day groups are built from the visible (paged) slice, but deleting a day removes all of that
   // day's notifications in this list, including ones not scrolled into view yet.
   const groups = useMemo(() => groupByDay(notifications.slice(0, count)), [notifications, count]);
-  const todayKey = dayKey(Date.now() / 1000);
-  const olderIds = useMemo(() => notifications.filter((n) => dayKey(n.time) !== todayKey).map((n) => n.id), [notifications, todayKey]);
-
   const handleDeleteDayClick = (group) => {
     const ids = notifications.filter((n) => dayKey(n.time) === group.key).map((n) => n.id);
     setPendingDelete({
       title: t("notifications_delete_day_title", { day: dayLabel(group.key, t) }),
       description: t("notifications_delete_confirm_description", { count: ids.length }),
       ids,
-    });
-  };
-
-  const handleDeleteOlderClick = () => {
-    setPendingDelete({
-      title: t("notifications_delete_older_title"),
-      description: t("notifications_delete_confirm_description", { count: olderIds.length }),
-      ids: olderIds,
     });
   };
 
@@ -231,24 +260,34 @@ const NotificationList = (props) => {
         }}
       >
         <Stack spacing={1.5}>
-          {olderIds.length > 0 && (
-            <Box sx={{ display: "flex", justifyContent: "flex-end", marginBottom: -0.5 }}>
-              <Button size="small" color="error" startIcon={<DeleteOlderIcon size={16} />} onClick={handleDeleteOlderClick}>
-                {t("notifications_delete_older_button")}
-              </Button>
-            </Box>
-          )}
           {groups.map((group) => (
-            <Stack key={group.key} spacing={1.5} role="group" aria-label={dayLabel(group.key, t)}>
+            <Stack key={group.key} spacing={view === "list" ? 0.75 : density.gap} role="group" aria-label={dayLabel(group.key, t)}>
               <DayHeader label={dayLabel(group.key, t)} onDeleteClick={() => handleDeleteDayClick(group)} />
-              {group.notifications.map((notification) => (
-                <NotificationItem
-                  key={notification.id}
-                  notification={notification}
-                  topic={props.topics?.[notification.subscriptionId]}
-                  onShowSnack={() => setSnackOpen(true)}
-                />
-              ))}
+              {view === "list" ? (
+                <Card>
+                  {group.notifications.map((notification, i) => (
+                    <NotificationRow
+                      key={notification.id}
+                      notification={notification}
+                      topic={props.topics?.[notification.subscriptionId]}
+                      showTopic={showTopic}
+                      density={density}
+                      last={i === group.notifications.length - 1}
+                      onShowSnack={() => setSnackOpen(true)}
+                    />
+                  ))}
+                </Card>
+              ) : (
+                group.notifications.map((notification) => (
+                  <NotificationItem
+                    key={notification.id}
+                    notification={notification}
+                    topic={showTopic ? props.topics?.[notification.subscriptionId] : null}
+                    density={density}
+                    onShowSnack={() => setSnackOpen(true)}
+                  />
+                ))
+              )}
             </Stack>
           ))}
           <Snackbar
@@ -340,7 +379,9 @@ const NotificationItem = (props) => {
   const date = formatDateTime(notification.time, dateFormat, timeFormat);
   const otherTags = unmatchedTags(notification.tags).filter((tag) => !isAppTag(tag));
   const app = appFromTags(notification.tags);
-  const tags = otherTags.length > 0 ? otherTags.join(", ") : null;
+  const density = props.density ?? DENSITY.M;
+  const [expanded, setExpanded] = useState(false);
+  const clamp = density.clamp && !expanded ? density.clamp : 0;
   const handleDelete = async () => {
     console.log(`[Notifications] Deleting notification ${notification.id}`);
     await subscriptionManager.deleteNotification(notification.id);
@@ -366,8 +407,12 @@ const NotificationItem = (props) => {
 
   return (
     <SwipeToDelete onDelete={handleDelete} label={t("notifications_delete")}>
-      <Card role="listitem" aria-label={t("notifications_list_item")}>
-        <CardContent sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}>
+      <Card
+        role="listitem"
+        aria-label={t("notifications_list_item")}
+        sx={{ borderRadius: "12px", ...(props.embedded && { border: 0, borderRadius: 0 }) }}
+      >
+        <CardContent sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, padding: `${density.pad} !important` }}>
           {app && (
             // Sender icon (app-<key> tag); rounded square like an iOS app icon
             <Box
@@ -375,12 +420,21 @@ const NotificationItem = (props) => {
               src={app.icon}
               alt={app.name}
               title={app.name}
-              sx={{ width: 40, height: 40, borderRadius: "10px", flexShrink: 0, marginTop: 0.25, objectFit: "cover" }}
+              sx={{
+                width: density.icon,
+                height: density.icon,
+                borderRadius: `${Math.round(density.icon / 4)}px`,
+                flexShrink: 0,
+                marginTop: 0.25,
+                objectFit: "cover",
+              }}
             />
           )}
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
             <Box sx={{ display: "flex", alignItems: "center", marginTop: -0.5 }}>
-              <Typography sx={{ fontSize: 13, flexGrow: 1, display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary" }}>
+              <Typography
+                sx={{ fontSize: density.meta, flexGrow: 1, display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary" }}
+              >
                 {notification.new === 1 && (
                   <Box
                     component="span"
@@ -400,13 +454,13 @@ const NotificationItem = (props) => {
                       fontWeight: 600,
                       lineHeight: "20px",
                       px: 0.75,
-                      borderRadius: "4px",
+                      borderRadius: "10px",
                       color: "text.primary",
                       backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.08),
                       marginRight: 0.5,
                     }}
                   >
-                    {props.topic.style && <props.topic.style.Icon size={13} strokeWidth={2.5} color={props.topic.style.color} />}
+                    <TopicIcon name={props.topic.style.iconName} size={13} strokeWidth={2.5} color={props.topic.style.color} />
                     {props.topic.name}
                   </Box>
                 )}
@@ -462,50 +516,64 @@ const NotificationItem = (props) => {
                 variant="h5"
                 component="div"
                 role="rowheader"
-                sx={{ fontSize: "1rem", lineHeight: 1.35, marginTop: 0.25, marginBottom: 0.25 }}
+                sx={{ fontSize: density.title, lineHeight: 1.35, marginTop: 0.25, marginBottom: 0.25 }}
               >
                 {formatTitle(notification)}
               </Typography>
             )}
-            <Typography variant="body1" sx={{ fontSize: "0.9375rem", lineHeight: 1.4, whiteSpace: "pre-line", overflowX: "auto" }}>
+            <Typography
+              variant="body1"
+              onClick={density.clamp ? () => setExpanded((e) => !e) : undefined}
+              sx={{
+                fontSize: density.body,
+                lineHeight: 1.4,
+                whiteSpace: "pre-line",
+                overflowX: "auto",
+                ...(clamp && { display: "-webkit-box", WebkitLineClamp: clamp, WebkitBoxOrient: "vertical", overflow: "hidden" }),
+              }}
+            >
               <NotificationBody notification={notification} />
               {maybeActionErrors(notification)}
             </Typography>
-            {attachment && <Attachment attachment={attachment} />}
-            {tags && (
-              <Typography sx={{ fontSize: 13, color: "text.secondary", marginTop: 0.5 }}>
-                {t("notifications_tags")}: {tags}
-              </Typography>
-            )}
+            {attachment && <Attachment attachment={attachment} thumb={density.thumb} />}
+            {otherTags.length > 0 && <TagPills tags={otherTags} />}
           </Box>
         </CardContent>
         {showActions && (
-          <CardActions sx={{ paddingTop: 0 }}>
+          <CardActions sx={{ paddingTop: 0, gap: 0.75, flexWrap: "wrap", px: 1.5 }}>
             {hasAttachmentActions && (
               <>
                 <Tooltip title={t("notifications_attachment_copy_url_title")}>
-                  <Button onClick={() => handleCopy(attachment.url)}>{t("notifications_attachment_copy_url_button")}</Button>
+                  <ActionButton icon={CopyLinkIcon} onClick={() => handleCopy(attachment.url)}>
+                    {t("notifications_attachment_copy_url_button")}
+                  </ActionButton>
                 </Tooltip>
                 <Tooltip
                   title={t("notifications_attachment_open_title", {
                     url: attachment.url,
                   })}
                 >
-                  <Button onClick={() => openUrl(attachment.url)}>{t("notifications_attachment_open_button")}</Button>
+                  <ActionButton icon={AttachmentOpenIcon} onClick={() => openUrl(attachment.url)}>
+                    {t("notifications_attachment_open_button")}
+                  </ActionButton>
                 </Tooltip>
               </>
             )}
             {hasClickAction && (
               <>
                 <Tooltip title={t("notifications_click_copy_url_title")}>
-                  <Button onClick={() => handleCopy(notification.click)}>{t("notifications_click_copy_url_button")}</Button>
+                  <ActionButton icon={CopyLinkIcon} onClick={() => handleCopy(notification.click)}>
+                    {t("notifications_click_copy_url_button")}
+                  </ActionButton>
                 </Tooltip>
                 <Tooltip
                   title={t("notifications_actions_open_url_title", {
                     url: notification.click,
                   })}
                 >
-                  <Button onClick={() => openUrl(notification.click)}>{t("notifications_click_open_button")}</Button>
+                  <ActionButton icon={OpenLinkIcon} onClick={() => openUrl(notification.click)}>
+                    {t("notifications_click_open_button")}
+                  </ActionButton>
                 </Tooltip>
               </>
             )}
@@ -514,6 +582,114 @@ const NotificationItem = (props) => {
         )}
       </Card>
     </SwipeToDelete>
+  );
+};
+
+// Small rounded tag pills (custom fork; was a "Tags: a, b" line)
+const TagPills = ({ tags }) => (
+  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, marginTop: 0.75 }}>
+    {tags.map((tag) => (
+      <Box
+        key={tag}
+        component="span"
+        sx={{
+          fontSize: 11,
+          fontWeight: 600,
+          lineHeight: "18px",
+          px: 1,
+          borderRadius: "9px",
+          color: "text.secondary",
+          backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.07),
+        }}
+      >
+        {tag}
+      </Box>
+    ))}
+  </Box>
+);
+
+// Tinted button with a Lucide icon (Open link, Copy link, attachment actions)
+const ActionButton = React.forwardRef(({ icon: Icon, children, ...props }, ref) => (
+  <Button
+    ref={ref}
+    size="small"
+    startIcon={<Icon size={15} />}
+    {...props}
+    sx={{
+      ml: "0 !important",
+      borderRadius: "8px",
+      backgroundColor: (theme) => alpha(theme.palette.primary.main, 0.1),
+      "&:hover": { backgroundColor: (theme) => alpha(theme.palette.primary.main, 0.18) },
+      "& .MuiButton-startIcon": { mr: 0.5 },
+    }}
+  >
+    {children}
+  </Button>
+));
+
+// List view row (custom fork): topic badge (or sender icon), title or first line, topic, time.
+// Tap to expand the full card in place.
+const NotificationRow = ({ notification, topic, showTopic, density, last, onShowSnack }) => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const app = appFromTags(notification.tags);
+  const headline = notification.title ? formatTitle(notification) : formatMessage(notification);
+  const time = new Date(notification.time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const badge = density.rowFont + 7;
+  return (
+    <Box sx={{ borderBottom: (theme) => (last ? "none" : `1px solid ${theme.palette.divider}`) }}>
+      <ButtonBase
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        sx={{ display: "flex", width: "100%", alignItems: "center", gap: 1.25, px: 1.5, py: density.rowPad, textAlign: "left" }}
+      >
+        {app ? (
+          <Box
+            component="img"
+            src={app.icon}
+            alt={app.name}
+            sx={{ width: badge, height: badge, borderRadius: `${Math.round(badge / 4)}px`, flexShrink: 0 }}
+          />
+        ) : (
+          <TopicBadge subscription={topic?.subscription} size={badge} />
+        )}
+        <Box sx={{ flexGrow: 1, minWidth: 0, fontSize: density.rowFont }}>
+          <Box sx={{ display: "flex", alignItems: "baseline", gap: 0.75, minWidth: 0 }}>
+            {notification.new === 1 && (
+              <Box
+                component="span"
+                aria-label={t("notifications_new_indicator")}
+                sx={{ width: 7, height: 7, borderRadius: "50%", backgroundColor: "primary.main", flexShrink: 0, alignSelf: "center" }}
+              />
+            )}
+            <Box component="span" sx={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {headline}
+            </Box>
+            {showTopic && topic && (
+              <Box component="span" sx={{ color: "text.secondary", fontSize: "0.85em", whiteSpace: "nowrap", flexShrink: 0 }}>
+                {topic.name}
+              </Box>
+            )}
+          </Box>
+          {density === DENSITY.L && notification.title && (
+            <Box sx={{ color: "text.secondary", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.9em" }}>
+              {formatMessage(notification)}
+            </Box>
+          )}
+        </Box>
+        <Box
+          component="span"
+          sx={{ color: "text.secondary", fontSize: density.rowFont - 1, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
+        >
+          {time}
+        </Box>
+      </ButtonBase>
+      {open && (
+        <Box sx={{ borderTop: (theme) => `1px dashed ${theme.palette.divider}` }}>
+          <NotificationItem notification={notification} topic={null} density={DENSITY.M} embedded onShowSnack={onShowSnack} />
+        </Box>
+      )}
+    </Box>
   );
 };
 
@@ -527,7 +703,7 @@ const Attachment = (props) => {
 
   // Unexpired image
   if (displayableImage) {
-    return <Image attachment={attachment} />;
+    return <Image attachment={attachment} thumb={props.thumb} />;
   }
 
   // Anything else: Show box
@@ -618,13 +794,14 @@ const Image = (props) => {
         alt={t("notifications_attachment_image")}
         onClick={() => setOpen(true)}
         sx={{
-          marginTop: 2,
-          borderRadius: "4px",
-          boxShadow: 2,
-          width: 1,
-          maxHeight: "400px",
+          display: "block",
+          marginTop: 1,
+          borderRadius: "10px",
+          width: props.thumb ?? 84,
+          height: props.thumb ?? 84,
           objectFit: "cover",
-          cursor: "pointer",
+          cursor: "zoom-in",
+          backgroundColor: (theme) => alpha(theme.palette.text.primary, 0.06),
         }}
       />
       <Modal open={open} onClose={() => setOpen(false)} slots={{ backdrop: LightboxBackdrop }}>
