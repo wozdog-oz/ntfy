@@ -2,7 +2,7 @@ import * as React from "react";
 import { useState } from "react";
 import { Box, ButtonBase, Fade, Menu, MenuItem } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { ChevronDown, Inbox } from "lucide-react";
+import { ChevronDown, ListFilter } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import routes from "./routes";
@@ -16,8 +16,9 @@ import UnreadCount from "./UnreadCount";
 export const TopicBadge = ({ subscription, size = 24 }) => {
   if (!subscription) {
     return (
-      <Box sx={{ ...badgeSx(size), backgroundColor: "primary.main", color: "primary.contrastText" }}>
-        <Inbox size={Math.round(size * 0.6)} />
+      // All topics: a bare filter icon (no tile)
+      <Box sx={{ ...badgeSx(size), color: "text.primary" }}>
+        <ListFilter size={Math.round(size * 0.7)} />
       </Box>
     );
   }
